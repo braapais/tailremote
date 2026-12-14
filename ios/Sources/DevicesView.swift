@@ -62,7 +62,7 @@ struct DevicesView: View {
                     Text("Make sure the Tailscale app is connected on this device. Tap any host to stream its screen or pick a single window.")
                 }
             }
-            .navigationTitle("TailRemote")
+            .navigationTitle("EERemote")
             .refreshable {
                 await store.refreshAll()
             }

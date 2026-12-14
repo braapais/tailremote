@@ -1,0 +1,52 @@
+name: Sync Upstream (LewisOrton/tailremote)
+
+on:
+  schedule:
+    - cron: '0 8 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  check-upstream:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Fetch upstream and check for new commits
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git remote add upstream https://github.com/LewisOrton/tailremote.git
+          git fetch upstream main
+
+          BEHIND=$(git rev-list --count HEAD..upstream/main)
+          echo "Upstream is ahead by ${BEHIND} commit(s)."
+          if [ "$BEHIND" -eq 0 ]; then
+            echo "Fork is already up to date with LewisOrton/tailremote."
+            exit 0
+          fi
+
+          COMMITS=$(git log --oneline HEAD..upstream/main | head -30)
+          BRANCH="sync/upstream-$(date +%Y%m%d)"
+          git checkout -B "$BRANCH"
+
+          if git merge --no-edit upstream/main; then
+            git push -f origin "$BRANCH"
+            BODY=$(printf "Automated sync from \`LewisOrton/tailremote\` (%s new commit(s)):\n\n\`\`\`\n%s\n\`\`\`\n\nMerging this PR will trigger **Fork Auto-Release** so all running instances auto-update." "$BEHIND" "$COMMITS")
+            gh pr create --base main --head "$BRANCH" \
+              --title "chore: sync upstream LewisOrton/tailremote (${BEHIND} commits)" \
+              --body "$BODY" || true
+          else
+            git merge --abort || true
+            BODY=$(printf "Upstream \`LewisOrton/tailremote\` has **%s new commit(s)** that need a manual rebase/merge:\n\n\`\`\`\n%s\n\`\`\`" "$BEHIND" "$COMMITS")
+            gh issue create \
+              --title "Upstream updates available (${BEHIND} commits)" \
+              --body "$BODY" || true
+          fi

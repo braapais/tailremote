@@ -4,6 +4,7 @@ macos/.build/
 macos/.swiftpm/
 macos/dist/
 .DS_Store
+ios/build/
 __pycache__/
 dist/
 tailrtc/.deps/

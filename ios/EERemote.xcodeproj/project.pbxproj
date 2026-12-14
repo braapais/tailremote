@@ -1,0 +1,339 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		0AC1CD82AF1E2CA948626B28 /* ViewerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6E32DD235CC06ACDDD8D5B5D /* ViewerView.swift */; };
+		1960FCF4544AD62B809F7C16 /* QRScannerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 585B58D765EA7EAC7C2A7411 /* QRScannerView.swift */; };
+		26E5A8AB1CF4CDFDC7E57544 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = D0A868EAEE175DFF10122AB0 /* Assets.xcassets */; };
+		3CCC5ED983A9851B1590A961 /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93E755A729E5EA687F444075 /* Models.swift */; };
+		3ED63B8EB3B4EDBAC20D6533 /* SillSettingsSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8352B2E7C98A42653B9AE632 /* SillSettingsSheet.swift */; };
+		5F275A723308558BD5E491DF /* HostAPI.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8E16B83B03047CDACDC89882 /* HostAPI.swift */; };
+		8F22462BA9EE02573361E85F /* DevicesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 03F1E662741C4365DE25E4F5 /* DevicesView.swift */; };
+		A3AF2C887B85AEA9AB3157BD /* TailRemoteiOSApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 36E6E634571BCB1CC2C20F7D /* TailRemoteiOSApp.swift */; };
+		D01C5779B7E5CBFD6D3727D2 /* WindowPickerSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 759A41CD1864F9E463510314 /* WindowPickerSheet.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		03F1E662741C4365DE25E4F5 /* DevicesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DevicesView.swift; sourceTree = "<group>"; };
+		36E6E634571BCB1CC2C20F7D /* TailRemoteiOSApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TailRemoteiOSApp.swift; sourceTree = "<group>"; };
+		585B58D765EA7EAC7C2A7411 /* QRScannerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QRScannerView.swift; sourceTree = "<group>"; };
+		6E32DD235CC06ACDDD8D5B5D /* ViewerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ViewerView.swift; sourceTree = "<group>"; };
+		759A41CD1864F9E463510314 /* WindowPickerSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowPickerSheet.swift; sourceTree = "<group>"; };
+		8352B2E7C98A42653B9AE632 /* SillSettingsSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SillSettingsSheet.swift; sourceTree = "<group>"; };
+		8E16B83B03047CDACDC89882 /* HostAPI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HostAPI.swift; sourceTree = "<group>"; };
+		93E755A729E5EA687F444075 /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
+		AF465C06CABE13BE37086C85 /* EERemote.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = EERemote.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		D0A868EAEE175DFF10122AB0 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXGroup section */
+		4FD40B6E912D799E6439F1F9 /* Sources */ = {
+			isa = PBXGroup;
+			children = (
+				03F1E662741C4365DE25E4F5 /* DevicesView.swift */,
+				8E16B83B03047CDACDC89882 /* HostAPI.swift */,
+				93E755A729E5EA687F444075 /* Models.swift */,
+				585B58D765EA7EAC7C2A7411 /* QRScannerView.swift */,
+				8352B2E7C98A42653B9AE632 /* SillSettingsSheet.swift */,
+				36E6E634571BCB1CC2C20F7D /* TailRemoteiOSApp.swift */,
+				6E32DD235CC06ACDDD8D5B5D /* ViewerView.swift */,
+				759A41CD1864F9E463510314 /* WindowPickerSheet.swift */,
+			);
+			path = Sources;
+			sourceTree = "<group>";
+		};
+		8918D6961DC647838CA819C8 = {
+			isa = PBXGroup;
+			children = (
+				D0A868EAEE175DFF10122AB0 /* Assets.xcassets */,
+				4FD40B6E912D799E6439F1F9 /* Sources */,
+				E8949F015C6CBF11FF26E7FE /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		E8949F015C6CBF11FF26E7FE /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				AF465C06CABE13BE37086C85 /* EERemote.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		74AB2D1E2F9A2C0B4E8634DB /* EERemote */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 272943E0B021089483B1B458 /* Build configuration list for PBXNativeTarget "EERemote" */;
+			buildPhases = (
+				515DC349D9023C40DC468023 /* Sources */,
+				29A87B9A3BCA574771DF03C8 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = EERemote;
+			packageProductDependencies = (
+			);
+			productName = EERemote;
+			productReference = AF465C06CABE13BE37086C85 /* EERemote.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		F3B888BD67C4A3A585F75C4B /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 1600;
+				TargetAttributes = {
+					74AB2D1E2F9A2C0B4E8634DB = {
+						DevelopmentTeam = 325KTS65QS;
+						ProvisioningStyle = Automatic;
+					};
+				};
+			};
+			buildConfigurationList = F1017955F11FA275CE116FA0 /* Build configuration list for PBXProject "EERemote" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				en,
+			);
+			mainGroup = 8918D6961DC647838CA819C8;
+			minimizedProjectReferenceProxies = 1;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = E8949F015C6CBF11FF26E7FE /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				74AB2D1E2F9A2C0B4E8634DB /* EERemote */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		29A87B9A3BCA574771DF03C8 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				26E5A8AB1CF4CDFDC7E57544 /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		515DC349D9023C40DC468023 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				8F22462BA9EE02573361E85F /* DevicesView.swift in Sources */,
+				5F275A723308558BD5E491DF /* HostAPI.swift in Sources */,
+				3CCC5ED983A9851B1590A961 /* Models.swift in Sources */,
+				1960FCF4544AD62B809F7C16 /* QRScannerView.swift in Sources */,
+				3ED63B8EB3B4EDBAC20D6533 /* SillSettingsSheet.swift in Sources */,
+				A3AF2C887B85AEA9AB3157BD /* TailRemoteiOSApp.swift in Sources */,
+				0AC1CD82AF1E2CA948626B28 /* ViewerView.swift in Sources */,
+				D01C5779B7E5CBFD6D3727D2 /* WindowPickerSheet.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		4A1F5F8AF990F6D8BAC86AFC /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGN_STYLE = Automatic;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				DEVELOPMENT_TEAM = 325KTS65QS;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MARKETING_VERSION = 1.0.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.10;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		6F3FCCD72F833B7B1F51D2D8 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				INFOPLIST_FILE = Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.elbaeverywhere.eeremote;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		B5B1A2705AC94504D6F605ED /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				INFOPLIST_FILE = Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.elbaeverywhere.eeremote;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		C11F1B1A302F7DBCA47C0EB9 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGN_STYLE = Automatic;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				DEVELOPMENT_TEAM = 325KTS65QS;
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MARKETING_VERSION = 1.0.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.10;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		272943E0B021089483B1B458 /* Build configuration list for PBXNativeTarget "EERemote" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				B5B1A2705AC94504D6F605ED /* Debug */,
+				6F3FCCD72F833B7B1F51D2D8 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		F1017955F11FA275CE116FA0 /* Build configuration list for PBXProject "EERemote" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				4A1F5F8AF990F6D8BAC86AFC /* Debug */,
+				C11F1B1A302F7DBCA47C0EB9 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = F3B888BD67C4A3A585F75C4B /* Project object */;
+}
