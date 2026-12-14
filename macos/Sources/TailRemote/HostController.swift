@@ -38,6 +38,9 @@ final class HostController {
         transfer.onClipboardEvent = { [weak engine] json in
             engine?.broadcast(json)
         }
+        AppUpdater.shared.canAutoInstallNow = { [weak engine] in
+            (engine?.sessionCount ?? 0) == 0
+        }
         AppUpdater.shared.onStateChanged = { [weak engine] update in
             if let data = try? JSONSerialization.data(withJSONObject: ["type": "host-update-state", "update": update]),
                let json = String(data: data, encoding: .utf8) {
@@ -54,6 +57,7 @@ final class HostController {
             try? await Task.sleep(for: .seconds(3))
             guard !Task.isCancelled, let self, self.media.sessionCount == 0 else { return }
             await self.displays.restorePhysicalModes()
+            AppUpdater.shared.installPendingIfIdle()
         }
     }
 

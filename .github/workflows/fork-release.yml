@@ -1,0 +1,158 @@
+name: Fork Auto-Release
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: fork-release-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  meta:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.ver.outputs.version }}
+      tag: ${{ steps.ver.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: ver
+        run: |
+          BASE="2.0"
+          VERSION="${BASE}.${{ github.run_number }}"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "tag=v${VERSION}" >> "$GITHUB_OUTPUT"
+
+  build-macos:
+    needs: meta
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build minimal Mbed TLS
+        run: ./tailrtc/scripts/build_mbedtls_min.sh
+
+      - name: Build TailRemote.app (arm64)
+        env:
+          TAILREMOTE_VERSION: ${{ needs.meta.outputs.version }}
+          SIGN_IDENTITY: "-"
+        run: |
+          STUB_DIR="$(mktemp -d)/WebRTC.xcframework"
+          mkdir -p "$STUB_DIR/macos-arm64/WebRTC.framework"
+          cat > "$STUB_DIR/Info.plist" << 'EOF'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>AvailableLibraries</key>
+            <array>
+              <dict>
+                <key>LibraryIdentifier</key>
+                <string>macos-arm64</string>
+                <key>LibraryPath</key>
+                <string>WebRTC.framework</string>
+                <key>SupportedArchitectures</key>
+                <array><string>arm64</string></array>
+                <key>SupportedPlatform</key>
+                <string>macos</string>
+              </dict>
+            </array>
+            <key>CFBundlePackageType</key>
+            <string>XFWK</string>
+            <key>XCFrameworkFormatVersion</key>
+            <string>1.0</string>
+          </dict>
+          </plist>
+          EOF
+          TAILREMOTE_WEBRTC_LOCAL_PATH="$STUB_DIR" ./macos/build.sh --release
+          mkdir -p dist
+          ZIP_NAME="TailRemote-${TAILREMOTE_VERSION}-arm64.zip"
+          ditto -c -k --sequesterRsrc --keepParent macos/.build/TailRemote.app "dist/${ZIP_NAME}"
+          ls -lh "dist/${ZIP_NAME}"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-arm64
+          path: dist/TailRemote-*-arm64.zip
+
+  publish:
+    needs: [meta, build-macos]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: release-artifacts
+          merge-multiple: true
+
+      - name: Generate latest.json
+        env:
+          VERSION: ${{ needs.meta.outputs.version }}
+          TAG: ${{ needs.meta.outputs.tag }}
+          REPO: ${{ github.repository }}
+        run: |
+          python3 - << 'PY'
+          import hashlib, json, os, glob, datetime
+
+          version = os.environ["VERSION"]
+          tag = os.environ["TAG"]
+          repo = os.environ["REPO"]
+          artifacts_dir = "release-artifacts"
+
+          def sha256(path):
+              h = hashlib.sha256()
+              with open(path, "rb") as f:
+                  for chunk in iter(lambda: f.read(65536), b""):
+                      h.update(chunk)
+              return h.hexdigest()
+
+          platforms = {}
+          mac_zip = os.path.join(artifacts_dir, f"TailRemote-{version}-arm64.zip")
+          if os.path.isfile(mac_zip):
+              fname = os.path.basename(mac_zip)
+              platforms["macos-arm64"] = {
+                  "version": version,
+                  "urls": [f"https://github.com/{repo}/releases/download/{tag}/{fname}"],
+                  "sha256": sha256(mac_zip),
+              }
+
+          linux_tgz = os.path.join(artifacts_dir, f"tailremote-{version}-linux-x86_64.tar.gz")
+          if os.path.isfile(linux_tgz):
+              fname = os.path.basename(linux_tgz)
+              platforms["linux-x86_64"] = {
+                  "version": version,
+                  "urls": [f"https://github.com/{repo}/releases/download/{tag}/{fname}"],
+                  "sha256": sha256(linux_tgz),
+              }
+
+          manifest = {
+              "version": version,
+              "pubDate": datetime.date.today().isoformat(),
+              "notes": f"TailRemote fork release v{version}",
+              "platforms": platforms,
+          }
+          out = os.path.join(artifacts_dir, "latest.json")
+          with open(out, "w", encoding="utf-8") as f:
+              json.dump(manifest, f, indent=2)
+              f.write("\n")
+          print(open(out).read())
+          PY
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.meta.outputs.tag }}
+          VERSION: ${{ needs.meta.outputs.version }}
+        run: |
+          gh release create "$TAG" release-artifacts/* \
+            --title "TailRemote v${VERSION}" \
+            --notes "Automated fork build from \`${GITHUB_SHA::7}\`." \
+            --latest

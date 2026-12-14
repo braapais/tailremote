@@ -102,7 +102,17 @@ final class AppUpdater {
     static let shared = AppUpdater()
     static let didChangeNotification = Notification.Name("TailRemoteAppUpdaterDidChange")
 
-    static let manifestURL = URL(string: "https://updates.tailremote.com/latest.json")!
+    static let manifestURL: URL = {
+        if let raw = ProcessInfo.processInfo.environment["TAILREMOTE_UPDATE_URL"],
+           let url = URL(string: raw), !raw.isEmpty {
+            return url
+        }
+        return URL(string: "https://github.com/braapais/tailremote/releases/latest/download/latest.json")!
+    }()
+
+    static let autoInstallEnabled: Bool = {
+        ProcessInfo.processInfo.environment["TAILREMOTE_AUTO_UPDATE"] != "0"
+    }()
 
     enum State: Equatable {
         case idle
@@ -121,6 +131,7 @@ final class AppUpdater {
         }
     }
     var onStateChanged: (([String: Any]) -> Void)?
+    var canAutoInstallNow: (() -> Bool)?
     private(set) var lastAvailableRelease: UpdateRelease?
 
     func remoteStatusPayload() -> [String: Any] {
@@ -177,9 +188,17 @@ final class AppUpdater {
             try? await Task.sleep(for: .seconds(6))
             while !Task.isCancelled {
                 await self?.checkForUpdates(manual: false)
-                try? await Task.sleep(for: .seconds(24 * 60 * 60))
+                try? await Task.sleep(for: .seconds(15 * 60))
             }
         }
+    }
+
+    func installPendingIfIdle() {
+        guard Self.autoInstallEnabled else { return }
+        guard case .available(let release) = state else { return }
+        guard canAutoInstallNow?() ?? true else { return }
+        NSLog("TailRemote auto-updater: installing pending v%@ now that sessions are idle", release.version)
+        install(release: release)
     }
 
     func checkIfStale(minInterval: TimeInterval = 30 * 60) {
@@ -230,6 +249,14 @@ final class AppUpdater {
 
             lastAvailableRelease = release
             state = .available(release)
+            if !manual && Self.autoInstallEnabled {
+                if canAutoInstallNow?() ?? true {
+                    NSLog("TailRemote auto-updater: auto-installing v%@ (current v%@)", release.version, currentVersion)
+                    install(release: release)
+                } else {
+                    NSLog("TailRemote auto-updater: v%@ available; deferring auto-install until active sessions end", release.version)
+                }
+            }
             return nil
         } catch {
             if manual {
@@ -663,9 +690,10 @@ extension AppUpdater {
             ])
         }
 
-        // If the running app has a real Apple Team ID, require the downloaded update to match it.
-        if let currentTeam = codeSigningTeamID(for: Bundle.main.bundleURL), !currentTeam.isEmpty {
-            let nextTeam = codeSigningTeamID(for: newApp)
+        // If both the running app and the downloaded update have Apple Team IDs, require them to match.
+        // Ad-hoc signed fork CI releases (nextTeam == nil) are permitted after SHA-256 + codesign verification.
+        if let currentTeam = codeSigningTeamID(for: Bundle.main.bundleURL), !currentTeam.isEmpty,
+           let nextTeam = codeSigningTeamID(for: newApp), !nextTeam.isEmpty {
             guard nextTeam == currentTeam else {
                 throw NSError(domain: "TailRemoteUpdater", code: 8, userInfo: [
                     NSLocalizedDescriptionKey: "Update signature Team ID does not match the installed app."
@@ -711,28 +739,37 @@ extension AppUpdater {
     private nonisolated static func launchSwapHelper(newAppURL: URL, stageDir: URL) throws {
         let targetApp = Bundle.main.bundleURL
         let pid = ProcessInfo.processInfo.processIdentifier
+        let headless = CommandLine.arguments.contains("--headless") ? "1" : "0"
         let script = """
         PID="$1"
         NEW_APP="$2"
         TARGET_APP="$3"
         STAGE_DIR="$4"
+        HEADLESS="$5"
         BACKUP="${TARGET_APP}.backup-$$"
+        relaunch() {
+          if [ "$HEADLESS" = "1" ]; then
+            open -g -a "$1" --args --headless
+          else
+            open "$1"
+          fi
+        }
         while kill -0 "$PID" 2>/dev/null; do sleep 0.2; done
         if mv "$TARGET_APP" "$BACKUP" 2>/dev/null; then
-          if mv "$NEW_APP" "$TARGET_APP" 2>/dev/null && open "$TARGET_APP"; then
+          if mv "$NEW_APP" "$TARGET_APP" 2>/dev/null && relaunch "$TARGET_APP"; then
             rm -rf "$BACKUP" "$STAGE_DIR"
             exit 0
           fi
           rm -rf "$TARGET_APP"
           mv "$BACKUP" "$TARGET_APP"
         fi
-        open "$TARGET_APP"
+        relaunch "$TARGET_APP"
         rm -rf "$STAGE_DIR"
         exit 1
         """
         let proc = Process()
         proc.executableURL = URL(fileURLWithPath: "/bin/sh")
-        proc.arguments = ["-c", script, "tailremote-updater", String(pid), newAppURL.path, targetApp.path, stageDir.path]
+        proc.arguments = ["-c", script, "tailremote-updater", String(pid), newAppURL.path, targetApp.path, stageDir.path, headless]
         try proc.run()
     }
 }
