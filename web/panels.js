@@ -473,6 +473,19 @@ export function installPanels({
         };
         nodes.push(add);
       }
+      if (hostData.platform === 'macos' && windowButton) {
+        const activeWin = hostData.activeWindow;
+        const winBtn = el(
+          'button',
+          activeWin ? `Single Window: ${activeWin.app} (Switch…)` : 'Stream a Single Window…',
+          'addVirtualRow',
+        );
+        winBtn.type = 'button';
+        winBtn.onclick = () => {
+          windowButton.click();
+        };
+        nodes.push(winBtn);
+      }
       listBox.replaceChildren(...nodes);
     };
 

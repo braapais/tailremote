@@ -1835,7 +1835,8 @@ body:not(.touch-mode) .touch-only {
   #toolbar button .btnLabel {
     display: none;
   }
-  #toolbar #qualityButton .btnLabel {
+  #toolbar #qualityButton .btnLabel,
+  #toolbar #windowButton .btnLabel {
     display: inline;
     font-size: 12px;
   }

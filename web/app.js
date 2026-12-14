@@ -165,6 +165,7 @@ function startViewer() {
       const activeWin = host?.activeWindow;
       const winDot = $('windowActiveDot');
       if (winDot) winDot.hidden = !activeWin;
+      setLabel('windowButton', activeWin?.app ? activeWin.app : 'Window');
       winBtn.title = activeWin ? `Streaming: ${activeWin.app} — ${activeWin.title}` : 'Stream a single window';
     }
     setLabel('qualityButton', prefs.dataSaver ? t('panel.dataSaver') : prefs.fps + ' fps');
