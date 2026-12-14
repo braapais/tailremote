@@ -13,6 +13,7 @@ final class HostController {
         return "desktop"
     }()
     let displays = PlatformDisplays()
+    let windows = PlatformWindows()
     let transfer = PlatformTransfer()
     let dropProbe = DropTargetProbe()
     private var deviceName: String { Host.current().localizedName ?? "Mac" }
@@ -171,6 +172,13 @@ final class HostController {
                     if !wakeable.isEmpty { status["wakeablePeers"] = wakeable }
                 }
                 if let error = media.lastSessionError { status["lastSessionError"] = error }
+                if let activeID = windows.activeWindowID(), let active = windows.activeWindow {
+                    status["activeWindow"] = [
+                        "id": Int(activeID),
+                        "app": active.appName,
+                        "title": active.title
+                    ]
+                }
                 response = status
             case ("POST", "/api/wake"):
                 guard !req.direct else { throw PlatformError("Tailnet access required.", status: 403) }
@@ -432,6 +440,9 @@ final class HostController {
                     throw PlatformError("Supply width, height and hiDPI, or request restore.", status: 400)
                 }
                 await media.refreshDisplayGeometry(displayID: id)
+                if id == displays.resolve("virtual") {
+                    windows.refitActive(virtualDisplayID: id)
+                }
                 guard let row = displays.row(id) else { throw PlatformError("This display is unavailable.", status: 404) }
                 response = row
             case ("DELETE", let p) where p.hasPrefix("/api/displays/"):
@@ -439,8 +450,63 @@ final class HostController {
                 guard displays.list().contains(where: { $0["isVirtual"] as? Bool == true && $0["id"] as? String == id }) else {
                     throw PlatformError("Virtual display not found.", status: 404)
                 }
+                windows.restoreActive()
                 try displays.removeVirtual()
                 response = [:] as [String: String]
+            case ("GET", "/api/windows"):
+                let virtualID = displays.resolve("virtual")
+                let list = windows.list(virtualDisplayID: virtualID)
+                var payload: [String: Any] = [
+                    "windows": list.map(\.jsonObject),
+                    "accessibility": AXIsProcessTrusted()
+                ]
+                if let activeID = windows.activeWindowID(), let active = windows.activeWindow {
+                    payload["activeWindowId"] = Int(activeID)
+                    payload["activeWindow"] = [
+                        "id": Int(activeID),
+                        "app": active.appName,
+                        "title": active.title
+                    ]
+                }
+                if virtualID != nil {
+                    payload["virtualDisplayId"] = "virtual"
+                }
+                response = payload
+            case ("POST", "/api/windows/active"):
+                let body = try JSONObject.decode(req.body)
+                guard let rawID = JSONObject.int(body, "windowId"), rawID > 0 else {
+                    throw PlatformError("Supply a valid windowId.", status: 400)
+                }
+                let width = (try JSONObject.optInt(body, "width")) ?? 1920
+                let height = (try JSONObject.optInt(body, "height")) ?? 1080
+                let hiDPI = (try JSONObject.optBool(body, "hiDPI")) ?? true
+                let (active, virtualID) = try await windows.activate(
+                    windowID: CGWindowID(rawID),
+                    displays: displays,
+                    fallbackWidth: width,
+                    fallbackHeight: height,
+                    fallbackHiDPI: hiDPI
+                )
+                displayError = nil
+                var payload: [String: Any] = [
+                    "activeWindowId": Int(active.windowID),
+                    "activeWindow": [
+                        "id": Int(active.windowID),
+                        "app": active.appName,
+                        "title": active.title
+                    ],
+                    "windows": windows.list(virtualDisplayID: virtualID).map(\.jsonObject)
+                ]
+                if let row = displays.row(virtualID) {
+                    payload["virtualDisplay"] = row
+                }
+                response = payload
+            case ("DELETE", "/api/windows/active"):
+                windows.restoreActive()
+                let virtualID = displays.resolve("virtual")
+                response = [
+                    "windows": windows.list(virtualDisplayID: virtualID).map(\.jsonObject)
+                ]
             default:
                 throw PlatformError("Unknown endpoint.", status: 404)
             }

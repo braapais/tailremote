@@ -1518,6 +1518,29 @@ dialog select:hover {
   gap: 2px;
   flex: none;
 }
+.windowSection {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.windowHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.windowList {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: min(52vh, 340px);
+  overflow-y: auto;
+  margin: 0 -2px;
+  padding: 0 2px;
+}
+.windowReleaseBtn {
+  margin-bottom: 4px;
+}
 .rowIconBtn {
   width: 28px;
   height: 28px;

@@ -197,6 +197,162 @@ export function installPanels({
     }
   });
 
+  const windowButton = $('windowButton');
+  if (windowButton) {
+    windowButton.onclick = async () => {
+      if (!openPanel('Window', windowButton)) return;
+      const box = el('div', null, 'windowSection');
+      content.append(box);
+
+      let busy = false;
+
+      const renderLoading = () => {
+        box.replaceChildren(el('p', 'Loading open windows…', 'sub'));
+      };
+
+      const renderWindows = (data, errMsg = null) => {
+        const nodes = [];
+        const header = el('div', null, 'windowHeader');
+        header.append(el('div', 'Active Window (Virtual Display)', 'sectionLabel first'));
+        const refreshBtn = el('button', '↻', 'rowIconBtn');
+        refreshBtn.type = 'button';
+        refreshBtn.title = 'Refresh window list';
+        refreshBtn.setAttribute('aria-label', 'Refresh window list');
+        refreshBtn.disabled = busy;
+        refreshBtn.onclick = () => fetchAndRender();
+        header.append(refreshBtn);
+        nodes.push(header);
+
+        if (data?.accessibility === false) {
+          nodes.push(el('p', 'Grant Accessibility permission to TailRemote on your Mac to isolate and move windows.', 'sub displayError'));
+        }
+        if (errMsg) {
+          nodes.push(el('p', errMsg, 'sub displayError'));
+        }
+
+        const list = Array.isArray(data?.windows) ? data.windows : [];
+        const activeId = data?.activeWindowId ?? null;
+
+        if (activeId !== null) {
+          const releaseBtn = el('button', 'Release active window (return to Mac screen)', 'addVirtualRow windowReleaseBtn');
+          releaseBtn.type = 'button';
+          releaseBtn.disabled = busy;
+          releaseBtn.onclick = async () => {
+            if (busy) return;
+            busy = true;
+            releaseBtn.disabled = true;
+            try {
+              const res = await api('/api/windows/active', 'DELETE');
+              const h = getHost();
+              if (h) {
+                delete h.activeWindow;
+                setHost(h);
+              }
+              refreshBadges();
+              if (showToast) showToast('Returned window to your Mac screen.', 3000);
+              if (panel.open && activeTrigger === windowButton) {
+                busy = false;
+                renderWindows({ ...data, ...res, activeWindowId: null });
+              }
+            } catch (error) {
+              busy = false;
+              renderWindows(data, error.message);
+            } finally {
+              busy = false;
+            }
+          };
+          nodes.push(releaseBtn);
+        }
+
+        if (list.length === 0) {
+          nodes.push(el('p', 'No open windows found.', 'sub'));
+        } else {
+          const scroll = el('div', null, 'windowList');
+          for (const w of list) {
+            const isCurrent = w.id === activeId || Boolean(w.active);
+            const row = el('div', null, 'displayRow' + (isCurrent ? ' active' : ''));
+            const main = el('button', null, 'displayRowMain');
+            main.type = 'button';
+            main.disabled = busy;
+            main.setAttribute('aria-pressed', isCurrent ? 'true' : 'false');
+            const check = el('span', isCurrent ? '✓' : '', 'rowCheck');
+            check.setAttribute('aria-hidden', 'true');
+            const info = el('span', null, 'rowInfo');
+            info.append(
+              el('span', w.app || 'App', 'rowTitle'),
+              el('span', w.title && w.title !== w.app ? w.title : `${w.width} × ${w.height}`, 'rowMeta'),
+            );
+            main.append(check, info);
+            main.onclick = async () => {
+              if (busy) return;
+              busy = true;
+              const gen = beginSelection();
+              renderWindows(data);
+              try {
+                const res = await api('/api/windows/active', 'POST', {
+                  windowId: w.id,
+                  width: screen.width,
+                  height: screen.height,
+                  hiDPI: window.devicePixelRatio >= 1.5,
+                });
+                const h = getHost();
+                if (h) {
+                  h.activeWindow = res.activeWindow || { id: w.id, app: w.app, title: w.title };
+                  if (res.virtualDisplay && !(h.displays || []).some((d) => d.id === res.virtualDisplay.id)) {
+                    h.displays = [...(h.displays || []), res.virtualDisplay];
+                  }
+                  setHost(h);
+                }
+                refreshBadges();
+                closePanel();
+                if (res.virtualDisplay && getDisplay()?.id !== res.virtualDisplay.id) {
+                  await selectDisplay(res.virtualDisplay, true, gen);
+                }
+                if (showToast) showToast(`Streaming ${w.app}`, 2500);
+              } catch (error) {
+                busy = false;
+                if (panel.open && activeTrigger === windowButton) {
+                  renderWindows(data, error.message);
+                } else if (showToast) {
+                  showToast(error.message, 5000);
+                }
+              } finally {
+                busy = false;
+              }
+            };
+            row.append(main);
+            scroll.append(row);
+          }
+          nodes.push(scroll);
+        }
+
+        box.replaceChildren(...nodes);
+      };
+
+      const fetchAndRender = async () => {
+        renderLoading();
+        try {
+          const data = await api('/api/windows');
+          if (!panel.open || activeTrigger !== windowButton) return;
+          const h = getHost();
+          if (h) {
+            if (data.activeWindow) h.activeWindow = data.activeWindow;
+            else delete h.activeWindow;
+            setHost(h);
+            refreshBadges();
+          }
+          renderWindows(data);
+        } catch (error) {
+          if (panel.open && activeTrigger === windowButton) {
+            box.replaceChildren(el('p', error.message || 'Could not load windows.', 'sub displayError'));
+          }
+        }
+      };
+
+      await fetchAndRender();
+    };
+  }
+
   $('displayButton').onclick = async () => {
     if (!openPanel(t('toolbar.display'), $('displayButton'))) return;
     const listBox = el('div', null, 'displaySection');

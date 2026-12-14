@@ -188,6 +188,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        host.windows.restoreActive()
         tailnetRecovery.stop()
         discoveryTask?.cancel()
         discoveryTask = nil

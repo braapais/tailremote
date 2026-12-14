@@ -5,7 +5,7 @@ import Foundation
 /// Invoked when the executable receives a known subcommand (e.g. `tailremote status`).
 enum TailRemoteCLI {
     private static let subcommands = [
-        "start", "stop", "url", "status", "update", "display", "direct", "wake", "help", "--help", "-h"
+        "start", "stop", "url", "status", "update", "display", "window", "direct", "wake", "help", "--help", "-h"
     ]
 
     static func shouldHandle(_ args: [String]) -> Bool {
@@ -53,6 +53,8 @@ enum TailRemoteCLI {
             code = runUpdate()
         case "display":
             code = runDisplay(args: rest)
+        case "window":
+            code = runWindow(args: rest)
         case "direct":
             code = runDirect(args: rest)
         case "wake":
@@ -78,6 +80,9 @@ enum TailRemoteCLI {
           tailremote display add --width W --height H [--hidpi]
                                              Create a virtual display
           tailremote display remove          Remove the virtual display
+          tailremote window list             List open windows available to stream
+          tailremote window select <id>      Move a window onto the virtual display
+          tailremote window release          Restore the active window to its original screen
           tailremote direct on [--port N]    Enable Direct Network (LAN / VPN) listener
           tailremote direct off              Disable Direct Network listener
           tailremote direct rotate-token     Generate a new Direct Network access token
@@ -240,6 +245,81 @@ enum TailRemoteCLI {
         }
         sem.wait()
         return (lines, discoveryError)
+    }
+
+    private static func runWindow(args: [String]) -> Int32 {
+        guard let action = args.first else {
+            return fail("Usage: tailremote window list | select <id> | release")
+        }
+        switch action {
+        case "list":
+            switch localRequest(method: "GET", path: "/api/windows", body: nil, timeout: 10) {
+            case .notRunning:
+                return fail("TailRemote is not running. Run `tailremote start` first.")
+            case .transportError(let message):
+                return fail(message)
+            case .response(let code, let data):
+                guard code == 200,
+                      let data,
+                      let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+                      let list = obj["windows"] as? [[String: Any]] else {
+                    return fail(extractError(data) ?? "Could not list windows.")
+                }
+                if list.isEmpty {
+                    out("No streamable windows found.")
+                    return 0
+                }
+                for w in list {
+                    let id = (w["id"] as? Int) ?? 0
+                    let app = (w["app"] as? String) ?? ""
+                    let title = (w["title"] as? String) ?? ""
+                    let active = (w["active"] as? Bool) == true ? " [active]" : ""
+                    let label = title == app ? app : "\(app) — \(title)"
+                    out("\(id)\t\(label)\(active)")
+                }
+                return 0
+            }
+        case "select":
+            guard args.count >= 2, let wid = Int(args[1]), wid > 0 else {
+                return fail("Usage: tailremote window select <window-id>")
+            }
+            let payload: [String: Any] = ["windowId": wid]
+            switch localRequest(method: "POST", path: "/api/windows/active", body: payload, timeout: 15) {
+            case .notRunning:
+                return fail("TailRemote is not running. Run `tailremote start` first.")
+            case .transportError(let message):
+                return fail(message)
+            case .response(let code, let data):
+                guard code == 200 else {
+                    return fail(extractError(data) ?? "Could not activate window.")
+                }
+                if let data,
+                   let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+                   let active = obj["activeWindow"] as? [String: Any] {
+                    let app = (active["app"] as? String) ?? ""
+                    let title = (active["title"] as? String) ?? ""
+                    out("Streaming window \(wid): \(app) — \(title)")
+                } else {
+                    out("Streaming window \(wid).")
+                }
+                return 0
+            }
+        case "release":
+            switch localRequest(method: "DELETE", path: "/api/windows/active", body: nil, timeout: 10) {
+            case .notRunning:
+                return fail("TailRemote is not running. Run `tailremote start` first.")
+            case .transportError(let message):
+                return fail(message)
+            case .response(let code, let data):
+                guard code == 200 else {
+                    return fail(extractError(data) ?? "Could not release window.")
+                }
+                out("Released active window.")
+                return 0
+            }
+        default:
+            return fail("Usage: tailremote window list | select <id> | release")
+        }
     }
 
     private static func runDisplay(args: [String]) -> Int32 {

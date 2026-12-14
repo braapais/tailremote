@@ -159,6 +159,14 @@ function startViewer() {
     if (!display || !prefs) return;
     const mismatch = !phoneViewer && (display.width !== screen.width || display.height !== screen.height);
     $('displayMismatchDot').hidden = !mismatch;
+    const winBtn = $('windowButton');
+    if (winBtn) {
+      winBtn.hidden = host?.platform !== 'macos';
+      const activeWin = host?.activeWindow;
+      const winDot = $('windowActiveDot');
+      if (winDot) winDot.hidden = !activeWin;
+      winBtn.title = activeWin ? `Streaming: ${activeWin.app} — ${activeWin.title}` : 'Stream a single window';
+    }
     setLabel('qualityButton', prefs.dataSaver ? t('panel.dataSaver') : prefs.fps + ' fps');
     $('qualityButton').title = t('toolbar.streamTitle');
   }
