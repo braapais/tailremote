@@ -82,8 +82,67 @@ jobs:
           name: macos-arm64
           path: dist/TailRemote-*-arm64.zip
 
+  build-linux:
+    needs: meta
+    runs-on: ubuntu-latest
+    container: archlinux:base-devel
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Arch build dependencies
+        run: |
+          pacman -Syu --noconfirm --needed \
+            cmake ninja pkgconf wayland wayland-protocols libpipewire wl-clipboard \
+            curl bzip2 tar zstd python esbuild nodejs
+
+      - name: Build minimal Mbed TLS
+        run: ./tailrtc/scripts/build_mbedtls_min.sh
+
+      - name: Build Linux binaries & tarball
+        env:
+          VERSION: ${{ needs.meta.outputs.version }}
+        run: |
+          cmake -S linux -B linux/build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DTAILREMOTE_VERSION="${VERSION}"
+          cmake --build linux/build
+          mkdir -p stage/web dist
+          cp linux/build/tailremote-host stage/
+          if [[ -f linux/build/tailremote ]]; then
+            cp linux/build/tailremote stage/
+          fi
+          cp -r web/. stage/web/
+          rm -f stage/web/icon-180.png
+          python3 scripts/minify-web.py stage/web
+          tar -czf "dist/tailremote-${VERSION}-linux-x86_64.tar.gz" -C stage .
+          ls -lh dist/
+
+      - name: Build Arch package (.pkg.tar.zst)
+        env:
+          VERSION: ${{ needs.meta.outputs.version }}
+        run: |
+          PKGVER="${VERSION//-/_}"
+          useradd -m builder
+          WORK_DIR="/tmp/tailremote-arch-pkg"
+          mkdir -p "$WORK_DIR"
+          cp linux/packaging/arch/PKGBUILD linux/packaging/arch/tailremote.install "$WORK_DIR/"
+          sed -i "s/^pkgver=.*/pkgver=${PKGVER}/" "$WORK_DIR/PKGBUILD"
+          chown -R builder:builder "$WORK_DIR"
+          chmod -R a+rX "$PWD"
+          echo 'COMPRESSZST=(zstd -c -T0 -19 -)' >> /etc/makepkg.conf
+          su - builder -c "cd '$WORK_DIR' && TAILREMOTE_SRC_DIR='$PWD' makepkg -f --noconfirm"
+          cp "$WORK_DIR"/tailremote-*.pkg.tar.zst dist/
+          ls -lh dist/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-x86_64
+          path: |
+            dist/tailremote-*-linux-x86_64.tar.gz
+            dist/tailremote-*.pkg.tar.zst
+
   publish:
-    needs: [meta, build-macos]
+    needs: [meta, build-macos, build-linux]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -131,6 +190,15 @@ jobs:
                   "version": version,
                   "urls": [f"https://github.com/{repo}/releases/download/{tag}/{fname}"],
                   "sha256": sha256(linux_tgz),
+              }
+
+          arch_pkgs = glob.glob(os.path.join(artifacts_dir, "tailremote-*.pkg.tar.zst"))
+          if arch_pkgs:
+              fname = os.path.basename(arch_pkgs[0])
+              platforms["linux-arch-x86_64"] = {
+                  "version": version,
+                  "urls": [f"https://github.com/{repo}/releases/download/{tag}/{fname}"],
+                  "sha256": sha256(arch_pkgs[0]),
               }
 
           manifest = {
