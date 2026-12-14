@@ -27,6 +27,7 @@
 #include <string.h>
 #include <strings.h>
 #include <sys/stat.h>
+#include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -102,6 +103,10 @@ struct tr_host {
     char url[320];
     char headless_name[64];
     bool dynamic_headless;
+    char active_win_addr[64];
+    char active_win_app[128];
+    char active_win_title[256];
+    int active_win_orig_ws;
     uint64_t idle_since_ms;
     uint64_t vdisp_lease_until_ms;
     bool serve_started;
@@ -1177,6 +1182,13 @@ static char *build_status_json(tr_host_t *host, const tailhttp_req_t *req, bool 
 
     if (host->last_session_error[0]) {
         tr_jb_kv_str(&jb, "lastSessionError", host->last_session_error);
+    }
+    if (host->active_win_addr[0]) {
+        tr_jb_kv_obj_begin(&jb, "activeWindow");
+        tr_jb_kv_str(&jb, "id", host->active_win_addr);
+        tr_jb_kv_str(&jb, "app", host->active_win_app);
+        tr_jb_kv_str(&jb, "title", host->active_win_title);
+        tr_jb_obj_end(&jb);
     }
 
     tr_jb_kv_obj_begin(&jb, "update");
@@ -2365,6 +2377,381 @@ static void send_virtual_display_response(tailhttp_conn_t *conn, const char *out
     free(json);
 }
 
+static int host_run_hyprctl(char *const argv[], char **out_buf, size_t *out_len) {
+    if (out_buf) *out_buf = NULL;
+    if (out_len) *out_len = 0;
+    int pipefd[2] = {-1, -1};
+    if (out_buf && pipe(pipefd) != 0) return -1;
+
+    pid_t pid = fork();
+    if (pid < 0) {
+        if (pipefd[0] >= 0) close(pipefd[0]);
+        if (pipefd[1] >= 0) close(pipefd[1]);
+        return -1;
+    }
+    if (pid == 0) {
+        if (out_buf) {
+            close(pipefd[0]);
+            dup2(pipefd[1], STDOUT_FILENO);
+            close(pipefd[1]);
+        } else {
+            int dn = open("/dev/null", O_WRONLY);
+            if (dn >= 0) { dup2(dn, STDOUT_FILENO); close(dn); }
+        }
+        int dn = open("/dev/null", O_WRONLY);
+        if (dn >= 0) { dup2(dn, STDERR_FILENO); close(dn); }
+        execvp("hyprctl", argv);
+        _exit(127);
+    }
+    if (out_buf) {
+        close(pipefd[1]);
+        size_t cap = 4096, len = 0;
+        char *buf = (char *)malloc(cap);
+        if (buf) {
+            for (;;) {
+                if (len + 2048 >= cap) {
+                    if (cap >= 2 * 1024 * 1024) break;
+                    cap *= 2;
+                    char *nb = (char *)realloc(buf, cap);
+                    if (!nb) break;
+                    buf = nb;
+                }
+                ssize_t r = read(pipefd[0], buf + len, cap - len - 1);
+                if (r <= 0) break;
+                len += (size_t)r;
+            }
+            buf[len] = '\0';
+            *out_buf = buf;
+            if (out_len) *out_len = len;
+        }
+        close(pipefd[0]);
+    }
+    int status = 0;
+    while (waitpid(pid, &status, 0) < 0 && errno == EINTR) {}
+    return (WIFEXITED(status) && WEXITSTATUS(status) == 0) ? 0 : -1;
+}
+
+static bool hypr_is_virtual_mon_name(const tr_host_t *host, const char *name) {
+    if (!name || !name[0]) return false;
+    if (host && host->headless_name[0] && strcmp(host->headless_name, name) == 0) return true;
+    return strcmp(name, "TAILREMOTE") == 0 ||
+           strcmp(name, "STREAM") == 0 ||
+           strncmp(name, "HEADLESS-", 9) == 0;
+}
+
+static bool hypr_find_virtual_monitor(const tr_host_t *host, const char *preferred_id,
+                                      char *out_name, size_t out_sz,
+                                      int *out_mon_id, int *out_ws_id) {
+    if (out_name && out_sz) out_name[0] = '\0';
+    if (out_mon_id) *out_mon_id = -1;
+    if (out_ws_id) *out_ws_id = -1;
+
+    char *json = NULL;
+    size_t jlen = 0;
+    char *argv[] = {"hyprctl", "-j", "monitors", NULL};
+    if (host_run_hyprctl(argv, &json, &jlen) != 0 || !json) {
+        free(json);
+        return false;
+    }
+    tr_jv_t *root = tr_json_parse(json, jlen);
+    free(json);
+    if (!tr_jv_is_arr(root)) {
+        tr_json_free(root);
+        return false;
+    }
+
+    const tr_jv_t *best = NULL;
+    size_t n = tr_jv_len(root);
+    for (size_t i = 0; i < n; ++i) {
+        const tr_jv_t *m = tr_jv_at(root, i);
+        const char *name = tr_jv_str(tr_jv_get(m, "name"), "");
+        if (preferred_id && preferred_id[0] && strcmp(name, preferred_id) == 0 &&
+            hypr_is_virtual_mon_name(host, name)) {
+            best = m;
+            break;
+        }
+        if (!best && hypr_is_virtual_mon_name(host, name)) {
+            best = m;
+        }
+    }
+    bool found = false;
+    if (best) {
+        const char *name = tr_jv_str(tr_jv_get(best, "name"), "");
+        if (out_name && out_sz) snprintf(out_name, out_sz, "%s", name);
+        if (out_mon_id) *out_mon_id = (int)tr_jv_i64(tr_jv_get(best, "id"), -1);
+        const tr_jv_t *ws = tr_jv_get(best, "activeWorkspace");
+        if (out_ws_id) *out_ws_id = (int)tr_jv_i64(tr_jv_get(ws, "id"), -1);
+        found = true;
+    }
+    tr_json_free(root);
+    return found;
+}
+
+static void hypr_restore_active_window(tr_host_t *host) {
+    char addr[64] = {0};
+    int orig_ws = 0;
+    pthread_mutex_lock(&host->mu);
+    if (host->active_win_addr[0]) {
+        snprintf(addr, sizeof(addr), "%s", host->active_win_addr);
+        orig_ws = host->active_win_orig_ws;
+        host->active_win_addr[0] = '\0';
+        host->active_win_app[0] = '\0';
+        host->active_win_title[0] = '\0';
+        host->active_win_orig_ws = 0;
+    }
+    pthread_mutex_unlock(&host->mu);
+    if (!addr[0] || orig_ws <= 0) return;
+
+    char spec[128];
+    snprintf(spec, sizeof(spec), "%d,address:%s", orig_ws, addr);
+    char *argv[] = {"hyprctl", "dispatch", "movetoworkspacesilent", spec, NULL};
+    (void)host_run_hyprctl(argv, NULL, NULL);
+}
+
+static void append_hypr_windows_json(tr_jb_t *jb, tr_host_t *host, int virt_mon_id) {
+    char active_addr[64] = {0};
+    pthread_mutex_lock(&host->mu);
+    snprintf(active_addr, sizeof(active_addr), "%s", host->active_win_addr);
+    pthread_mutex_unlock(&host->mu);
+
+    char *json = NULL;
+    size_t jlen = 0;
+    char *argv[] = {"hyprctl", "-j", "clients", NULL};
+    tr_jb_kv_arr_begin(jb, "windows");
+    if (host_run_hyprctl(argv, &json, &jlen) == 0 && json) {
+        tr_jv_t *root = tr_json_parse(json, jlen);
+        if (tr_jv_is_arr(root)) {
+            size_t n = tr_jv_len(root);
+            for (size_t i = 0; i < n; ++i) {
+                const tr_jv_t *c = tr_jv_at(root, i);
+                if (!tr_jv_bool(tr_jv_get(c, "mapped"), true)) continue;
+                if (tr_jv_bool(tr_jv_get(c, "hidden"), false)) continue;
+                const char *addr = tr_jv_str(tr_jv_get(c, "address"), "");
+                const char *cls = tr_jv_str(tr_jv_get(c, "class"), "");
+                const char *title = tr_jv_str(tr_jv_get(c, "title"), "");
+                if (!addr[0] || (!cls[0] && !title[0])) continue;
+                if (strcasecmp(cls, "tailremote") == 0) continue;
+                const tr_jv_t *sz = tr_jv_get(c, "size");
+                int w = (int)tr_jv_i64(tr_jv_at(sz, 0), 0);
+                int h = (int)tr_jv_i64(tr_jv_at(sz, 1), 0);
+                if (w < 80 || h < 60) continue;
+                int mon = (int)tr_jv_i64(tr_jv_get(c, "monitor"), -1);
+                bool is_active = active_addr[0] && strcmp(active_addr, addr) == 0;
+
+                tr_jb_obj_begin(jb);
+                tr_jb_kv_str(jb, "id", addr);
+                tr_jb_kv_str(jb, "app", cls[0] ? cls : title);
+                tr_jb_kv_str(jb, "title", title[0] ? title : cls);
+                tr_jb_kv_int(jb, "width", w);
+                tr_jb_kv_int(jb, "height", h);
+                tr_jb_kv_bool(jb, "onVirtual", virt_mon_id >= 0 && mon == virt_mon_id);
+                tr_jb_kv_bool(jb, "active", is_active);
+                tr_jb_obj_end(jb);
+            }
+        }
+        tr_json_free(root);
+    }
+    free(json);
+    tr_jb_arr_end(jb);
+}
+
+static void handle_windows(tr_host_t *host, tailhttp_conn_t *conn, const tailhttp_req_t *req) {
+    if (strcmp(req->method, "GET") == 0 && strcmp(req->path, "/api/windows") == 0) {
+        char vname[64] = {0};
+        int vmon = -1, vws = -1;
+        hypr_find_virtual_monitor(host, NULL, vname, sizeof(vname), &vmon, &vws);
+
+        tr_jb_t jb;
+        tr_jb_init(&jb, 2048);
+        tr_jb_obj_begin(&jb);
+        append_hypr_windows_json(&jb, host, vmon);
+        tr_jb_kv_bool(&jb, "accessibility", true);
+        pthread_mutex_lock(&host->mu);
+        if (host->active_win_addr[0]) {
+            tr_jb_kv_str(&jb, "activeWindowId", host->active_win_addr);
+            tr_jb_kv_obj_begin(&jb, "activeWindow");
+            tr_jb_kv_str(&jb, "id", host->active_win_addr);
+            tr_jb_kv_str(&jb, "app", host->active_win_app);
+            tr_jb_kv_str(&jb, "title", host->active_win_title);
+            tr_jb_obj_end(&jb);
+        }
+        pthread_mutex_unlock(&host->mu);
+        if (vname[0]) tr_jb_kv_str(&jb, "virtualDisplayId", vname);
+        tr_jb_obj_end(&jb);
+
+        size_t jlen = 0;
+        char *out = tr_jb_take(&jb, &jlen);
+        tailhttp_send_json(conn, 200, out, jlen, NULL);
+        free(out);
+        return;
+    }
+
+    if (strcmp(req->method, "POST") == 0 && strcmp(req->path, "/api/windows/active") == 0) {
+        tr_jv_t *body = tr_json_parse(req->body ? req->body : "", req->body_len);
+        const char *win_id = tr_jv_str(tr_jv_get(body, "windowId"), "");
+        const char *pref_disp = tr_jv_str(tr_jv_get(body, "displayId"), "");
+        int req_w = (int)tr_jv_i64(tr_jv_get(body, "width"), 1920);
+        int req_h = (int)tr_jv_i64(tr_jv_get(body, "height"), 1080);
+        bool hidpi = tr_jv_bool(tr_jv_get(body, "hiDPI"), false);
+
+        if (!win_id[0] || strncmp(win_id, "0x", 2) != 0) {
+            tr_json_free(body);
+            tailhttp_send_error(conn, 400, "Supply a valid Hyprland windowId.", NULL, false);
+            return;
+        }
+        char target_addr[64];
+        snprintf(target_addr, sizeof(target_addr), "%s", win_id);
+        char pref_copy[64];
+        snprintf(pref_copy, sizeof(pref_copy), "%s", pref_disp);
+        tr_json_free(body);
+
+        /* Find or create a virtual/headless monitor. */
+        char vname[64] = {0};
+        int vmon = -1, vws = -1;
+        if (!hypr_find_virtual_monitor(host, pref_copy, vname, sizeof(vname), &vmon, &vws)) {
+            int pw = 0, ph = 0;
+            float scale = 1.0f;
+            if (req_w < 640 || req_w > 7680) req_w = 1920;
+            if (req_h < 480 || req_h > 4320) req_h = 1080;
+            compute_virtual_pixels(req_w, req_h, hidpi, &pw, &ph, &scale);
+
+            pthread_mutex_lock(&host->vdisp_mu);
+            int rc = tr_capture_ensure_headless(pw, ph, 60, scale, vname, sizeof(vname));
+            if (rc == 0) {
+                pthread_mutex_lock(&host->mu);
+                snprintf(host->headless_name, sizeof(host->headless_name), "%s", vname);
+                host->dynamic_headless = true;
+                host->vdisp_lease_until_ms = now_ms() + TR_VDISP_CREATE_LEASE_MS;
+                pthread_mutex_unlock(&host->mu);
+            }
+            pthread_mutex_unlock(&host->vdisp_mu);
+            if (rc != 0 || !hypr_find_virtual_monitor(host, vname, vname, sizeof(vname), &vmon, &vws)) {
+                tailhttp_send_error(conn, 500, "Could not create or find virtual display.", NULL, false);
+                return;
+            }
+        }
+
+        /* Look up the target window's metadata and original workspace. */
+        char *cjson = NULL;
+        size_t cjlen = 0;
+        char *cargv[] = {"hyprctl", "-j", "clients", NULL};
+        if (host_run_hyprctl(cargv, &cjson, &cjlen) != 0 || !cjson) {
+            free(cjson);
+            tailhttp_send_error(conn, 500, "Could not query Hyprland windows.", NULL, false);
+            return;
+        }
+        tr_jv_t *croot = tr_json_parse(cjson, cjlen);
+        free(cjson);
+        char app_name[128] = {0};
+        char win_title[256] = {0};
+        int orig_ws = 0;
+        bool found_win = false;
+        if (tr_jv_is_arr(croot)) {
+            size_t n = tr_jv_len(croot);
+            for (size_t i = 0; i < n; ++i) {
+                const tr_jv_t *c = tr_jv_at(croot, i);
+                const char *addr = tr_jv_str(tr_jv_get(c, "address"), "");
+                if (strcmp(addr, target_addr) == 0) {
+                    const char *cls = tr_jv_str(tr_jv_get(c, "class"), "");
+                    const char *title = tr_jv_str(tr_jv_get(c, "title"), "");
+                    snprintf(app_name, sizeof(app_name), "%s", cls[0] ? cls : title);
+                    snprintf(win_title, sizeof(win_title), "%s", title[0] ? title : cls);
+                    orig_ws = (int)tr_jv_i64(tr_jv_get(tr_jv_get(c, "workspace"), "id"), 1);
+                    found_win = true;
+                    break;
+                }
+            }
+        }
+        tr_json_free(croot);
+        if (!found_win) {
+            tailhttp_send_error(conn, 404, "Window not found.", NULL, false);
+            return;
+        }
+
+        /* Restore any different previously isolated window before moving the new one. */
+        bool same_active = false;
+        pthread_mutex_lock(&host->mu);
+        same_active = (strcmp(host->active_win_addr, target_addr) == 0);
+        pthread_mutex_unlock(&host->mu);
+        if (!same_active) {
+            hypr_restore_active_window(host);
+        }
+
+        /* Move window onto the virtual monitor's active workspace and focus it. */
+        if (vws > 0) {
+            char spec[128];
+            snprintf(spec, sizeof(spec), "%d,address:%s", vws, target_addr);
+            char *mv_argv[] = {"hyprctl", "dispatch", "movetoworkspacesilent", spec, NULL};
+            (void)host_run_hyprctl(mv_argv, NULL, NULL);
+        }
+        {
+            char fspec[96];
+            snprintf(fspec, sizeof(fspec), "address:%s", target_addr);
+            char *f_argv[] = {"hyprctl", "dispatch", "focuswindow", fspec, NULL};
+            (void)host_run_hyprctl(f_argv, NULL, NULL);
+        }
+
+        pthread_mutex_lock(&host->mu);
+        if (!same_active) {
+            host->active_win_orig_ws = (orig_ws > 0 && orig_ws != vws) ? orig_ws : 1;
+        }
+        snprintf(host->active_win_addr, sizeof(host->active_win_addr), "%s", target_addr);
+        snprintf(host->active_win_app, sizeof(host->active_win_app), "%s", app_name);
+        snprintf(host->active_win_title, sizeof(host->active_win_title), "%s", win_title);
+        pthread_mutex_unlock(&host->mu);
+
+        /* Build response with activeWindow, virtualDisplay, and refreshed windows list. */
+        tr_jb_t jb;
+        tr_jb_init(&jb, 2048);
+        tr_jb_obj_begin(&jb);
+        tr_jb_kv_str(&jb, "activeWindowId", target_addr);
+        tr_jb_kv_obj_begin(&jb, "activeWindow");
+        tr_jb_kv_str(&jb, "id", target_addr);
+        tr_jb_kv_str(&jb, "app", app_name);
+        tr_jb_kv_str(&jb, "title", win_title);
+        tr_jb_obj_end(&jb);
+
+        tr_display_t displays[TR_MAX_DISPLAYS];
+        int dn = tr_capture_list_displays(displays, TR_MAX_DISPLAYS);
+        for (int i = 0; i < dn; ++i) {
+            if (strcmp(displays[i].id, vname) == 0 || strcmp(displays[i].name, vname) == 0) {
+                tr_jb_key(&jb, "virtualDisplay");
+                write_display_json(&jb, &displays[i]);
+                break;
+            }
+        }
+        append_hypr_windows_json(&jb, host, vmon);
+        tr_jb_obj_end(&jb);
+
+        size_t jlen = 0;
+        char *out = tr_jb_take(&jb, &jlen);
+        tailhttp_send_json(conn, 200, out, jlen, NULL);
+        free(out);
+        return;
+    }
+
+    if (strcmp(req->method, "DELETE") == 0 && strcmp(req->path, "/api/windows/active") == 0) {
+        hypr_restore_active_window(host);
+        char vname[64] = {0};
+        int vmon = -1, vws = -1;
+        hypr_find_virtual_monitor(host, NULL, vname, sizeof(vname), &vmon, &vws);
+
+        tr_jb_t jb;
+        tr_jb_init(&jb, 2048);
+        tr_jb_obj_begin(&jb);
+        append_hypr_windows_json(&jb, host, vmon);
+        tr_jb_obj_end(&jb);
+
+        size_t jlen = 0;
+        char *out = tr_jb_take(&jb, &jlen);
+        tailhttp_send_json(conn, 200, out, jlen, NULL);
+        free(out);
+        return;
+    }
+
+    tailhttp_send_error(conn, 404, "Not found", NULL, false);
+}
+
 static void handle_displays(tr_host_t *host, tailhttp_conn_t *conn, const tailhttp_req_t *req) {
     if (strcmp(req->method, "POST") == 0 && strcmp(req->path, "/api/displays") == 0) {
         tr_jv_t *body = tr_json_parse(req->body ? req->body : "", req->body_len);
@@ -2410,6 +2797,7 @@ static void handle_displays(tr_host_t *host, tailhttp_conn_t *conn, const tailht
 
     if (strcmp(req->method, "DELETE") == 0 && strncmp(req->path, "/api/displays/", 14) == 0) {
         const char *id = req->path + 14;
+        hypr_restore_active_window(host);
         pthread_mutex_lock(&host->vdisp_mu);
         if (tr_capture_remove_headless(id) != 0) {
             pthread_mutex_unlock(&host->vdisp_mu);
@@ -2874,6 +3262,11 @@ static void host_handle_request(tr_host_t *host, tailhttp_conn_t *conn,
         return;
     }
 
+    if (strcmp(req->path, "/api/windows") == 0 || strcmp(req->path, "/api/windows/active") == 0) {
+        handle_windows(host, conn, req);
+        return;
+    }
+
     if (strcmp(req->path, "/api/drop-target") == 0) {
         handle_drop_target(host, conn, req);
         return;
@@ -3081,6 +3474,7 @@ void tr_host_stop(tr_host_t *host) {
         teardown_session_resources(to_close[i]);
     }
 
+    hypr_restore_active_window(host);
     if (host->headless_name[0]) {
         tr_capture_remove_headless(host->headless_name);
         host->headless_name[0] = '\0';

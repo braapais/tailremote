@@ -161,7 +161,7 @@ function startViewer() {
     $('displayMismatchDot').hidden = !mismatch;
     const winBtn = $('windowButton');
     if (winBtn) {
-      winBtn.hidden = host?.platform !== 'macos';
+      winBtn.hidden = host?.platform !== 'macos' && host?.platform !== 'linux';
       const activeWin = host?.activeWindow;
       const winDot = $('windowActiveDot');
       if (winDot) winDot.hidden = !activeWin;

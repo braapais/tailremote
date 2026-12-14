@@ -291,6 +291,7 @@ export function installPanels({
               try {
                 const res = await api('/api/windows/active', 'POST', {
                   windowId: w.id,
+                  displayId: getDisplay()?.id,
                   width: screen.width,
                   height: screen.height,
                   hiDPI: window.devicePixelRatio >= 1.5,
@@ -473,7 +474,7 @@ export function installPanels({
         };
         nodes.push(add);
       }
-      if (hostData.platform === 'macos' && windowButton) {
+      if ((hostData.platform === 'macos' || hostData.platform === 'linux') && windowButton) {
         const activeWin = hostData.activeWindow;
         const winBtn = el(
           'button',
