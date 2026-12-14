@@ -479,7 +479,7 @@ export function installPanels({
     // Render cached displays immediately on open.
     renderDisplayList(hostSnapshot);
 
-    const showModes = !phoneViewer && hostSnapshot.displayModes !== false;
+    const showModes = hostSnapshot.displayModes !== false;
     let modeHost = null;
     const renderModeControls = (hostData) => {
       if (!modeHost || !showModes) return;

@@ -260,6 +260,28 @@
               </div>
             </div>
             <p data-scale-note class="sub" hidden data-i18n="mode.retinaNote">macOS uses 1× or 2× scaling.</p>
+            <div data-virtual-res hidden>
+              <div class="field">
+                <span>Size</span>
+                <div class="segmented resPresets" role="group" aria-label="Virtual display scale">
+                  <button type="button" data-res-factor="0.5" aria-pressed="false">0.5×</button>
+                  <button type="button" data-res-factor="0.75" aria-pressed="false">0.75×</button>
+                  <button type="button" data-res-factor="1" aria-pressed="false">1×</button>
+                  <button type="button" data-res-factor="1.5" aria-pressed="false">1.5×</button>
+                  <button type="button" data-res-factor="2" aria-pressed="false">2×</button>
+                </div>
+              </div>
+              <div class="customResRow">
+                <input type="number" data-res-w min="320" max="8192" step="1" aria-label="Width" placeholder="Width" />
+                <span class="customResSep" aria-hidden="true">×</span>
+                <input type="number" data-res-h min="240" max="8192" step="1" aria-label="Height" placeholder="Height" />
+                <button type="button" data-res-apply>Apply</button>
+              </div>
+            </div>
+            <label class="field" data-physical-res hidden>
+              <span>Resolution</span>
+              <select data-mode-select aria-label="Host resolution"></select>
+            </label>
             <div class="modeActions">
               <button type="button" class="matchAction" data-match disabled data-i18n="mode.match">Match my screen</button>
               <button type="button" data-restore hidden data-i18n="mode.restore">Restore</button>

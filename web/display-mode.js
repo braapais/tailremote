@@ -9,6 +9,13 @@ export function displayModeControls(content, id, onChange, initialHost) {
   content.append(box);
   const scaleButtons = Array.from(box.querySelectorAll('[data-scale]'));
   const note = box.querySelector('[data-scale-note]');
+  const virtualResBox = box.querySelector('[data-virtual-res]');
+  const factorButtons = Array.from(box.querySelectorAll('[data-res-factor]'));
+  const resW = box.querySelector('[data-res-w]');
+  const resH = box.querySelector('[data-res-h]');
+  const resApply = box.querySelector('[data-res-apply]');
+  const physicalResBox = box.querySelector('[data-physical-res]');
+  const modeSelect = box.querySelector('[data-mode-select]');
   const match = box.querySelector('[data-match]');
   const restore = box.querySelector('[data-restore]');
   const virtual = box.querySelector('[data-virtual]');
@@ -49,6 +56,47 @@ export function displayModeControls(content, id, onChange, initialHost) {
     const noPhysicalModes = !display.isVirtual && Array.isArray(display.modes) && display.modes.length === 0;
     box.hidden = noPhysicalModes;
     if (noPhysicalModes) return;
+
+    // Virtual display: size scale presets (0.5x .. 2x) + custom W x H inputs.
+    if (virtualResBox) {
+      virtualResBox.hidden = !display.isVirtual;
+      if (display.isVirtual) {
+        const curHiDPI = hostScale() === '2';
+        const limit = curHiDPI ? 4096 : 8192;
+        for (const btn of factorButtons) {
+          const f = Number(btn.dataset.resFactor);
+          const fw = Math.min(limit, Math.max(320, Math.round(screen.width * f)));
+          const fh = Math.min(limit, Math.max(240, Math.round(screen.height * f)));
+          const isMatch = Math.abs(display.width - fw) <= 2 && Math.abs(display.height - fh) <= 2;
+          btn.setAttribute('aria-pressed', String(isMatch));
+          btn.title = `${fw} × ${fh}`;
+        }
+        if (document.activeElement !== resW) resW.value = String(display.width);
+        if (document.activeElement !== resH) resH.value = String(display.height);
+      }
+    }
+
+    // Physical display: dropdown of supported host modes.
+    if (physicalResBox && modeSelect) {
+      const modes = !display.isVirtual && Array.isArray(display.modes) ? display.modes : [];
+      physicalResBox.hidden = display.isVirtual || modes.length === 0;
+      if (!physicalResBox.hidden) {
+        const sorted = modes.slice().sort((a, b) => b[0] * b[1] - a[0] * a[1] || b[2] - a[2]);
+        const curKey = `${display.width}x${display.height}x${hostScale()}`;
+        const sig = sorted.map((m) => m.join('x')).join(',');
+        if (modeSelect.dataset.sig !== sig) {
+          modeSelect.dataset.sig = sig;
+          modeSelect.replaceChildren();
+          for (const [mw, mh, ms] of sorted) {
+            modeSelect.add(new Option(`${mw} × ${mh} · ${ms}×`, `${mw}x${mh}x${ms}`));
+          }
+        }
+        if (Array.from(modeSelect.options).some((o) => o.value === curKey)) {
+          modeSelect.value = curKey;
+        }
+      }
+    }
+
     const matched =
       display.width === width &&
       display.height === height &&
@@ -111,7 +159,9 @@ export function displayModeControls(content, id, onChange, initialHost) {
           ? { restore: true }
           : action === 'scale'
             ? { width: display.width, height: display.height, hiDPI: nextScale === '2' }
-            : target();
+            : action === 'custom'
+              ? nextScale
+              : target();
       display = await api(path, 'POST', body);
       if (active()) {
         if (action === 'scale') customScale = nextScale;
@@ -141,6 +191,35 @@ export function displayModeControls(content, id, onChange, initialHost) {
       const next = button.dataset.scale;
       if (!display || hostScale() === next) return;
       apply('scale', next);
+    };
+  }
+  for (const button of factorButtons) {
+    button.onclick = () => {
+      if (!display || !display.isVirtual) return;
+      const f = Number(button.dataset.resFactor);
+      const hiDPI = hostScale() === '2';
+      const limit = hiDPI ? 4096 : 8192;
+      const w = Math.min(limit, Math.max(320, Math.round(screen.width * f)));
+      const h = Math.min(limit, Math.max(240, Math.round(screen.height * f)));
+      apply('custom', { width: w, height: h, hiDPI });
+    };
+  }
+  if (resApply) {
+    resApply.onclick = () => {
+      if (!display || !display.isVirtual) return;
+      const hiDPI = hostScale() === '2';
+      const limit = hiDPI ? 4096 : 8192;
+      const w = Math.min(limit, Math.max(320, Math.round(Number(resW.value) || display.width)));
+      const h = Math.min(limit, Math.max(240, Math.round(Number(resH.value) || display.height)));
+      apply('custom', { width: w, height: h, hiDPI });
+    };
+  }
+  if (modeSelect) {
+    modeSelect.onchange = () => {
+      if (!display || display.isVirtual) return;
+      const parts = modeSelect.value.split('x').map(Number);
+      if (parts.length !== 3 || parts.some((n) => !Number.isFinite(n))) return;
+      apply('custom', { width: parts[0], height: parts[1], hiDPI: parts[2] >= 2 });
     };
   }
   render();
